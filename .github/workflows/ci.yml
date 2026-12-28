@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Same Pixlet version as tronbyt/apps (its PIXLET_VERSION file).
+  PIXLET_VERSION: v0.55.1
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Pixlet
+        run: |
+          asset="pixlet_${PIXLET_VERSION}_linux-amd64.tar.gz"
+          curl -fsSL --retry 3 -o "/tmp/${asset}" "https://github.com/tronbyt/pixlet/releases/download/${PIXLET_VERSION}/${asset}"
+          sudo tar -xzf "/tmp/${asset}" -C /usr/local/bin
+          pixlet version
+
+      - name: pixlet check
+        run: pixlet check apps/gradesreviews
+
+      - name: pixlet lint
+        run: pixlet lint apps/gradesreviews/grades_reviews.star
+
+      - name: pixlet format (must be unchanged)
+        run: |
+          pixlet format apps/gradesreviews/grades_reviews.star
+          git diff --exit-code
+
+      - name: Offline tests (fake Grades.com API)
+        run: node test/run_tests.mjs pixlet
